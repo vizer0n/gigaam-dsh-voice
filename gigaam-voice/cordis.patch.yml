@@ -1,0 +1,3 @@
+- insert:
+    - id: gigaam-voice
+      name: '@local/gigaam-voice'

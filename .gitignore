@@ -1,0 +1,14 @@
+# Python environment and caches
+.venv/
+__pycache__/
+*.py[cod]
+asr-server/tmp/
+
+# Logs and OS noise
+*.log
+.DS_Store
+Thumbs.db
+
+# Editors
+.idea/
+.vscode/

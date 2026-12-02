@@ -1,0 +1,8 @@
+# CPU wheels of torch come from the PyTorch index, not PyPI; setup.ps1 passes
+# --index-url for them before installing this file.
+torch==2.15.0+cpu
+torchaudio==2.11.1+cpu
+numpy
+websockets>=15
+psutil
+gigaam @ https://github.com/salute-developers/GigaAM/archive/refs/heads/main.zip
