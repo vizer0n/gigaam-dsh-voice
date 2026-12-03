@@ -24,9 +24,10 @@ Transcription stays on this machine: the model runs locally.
 
 ## Requirements
 
-- The `asr-server` package with its `.venv` and the model in `~/.cache/gigaam`.
-  The plugin starts it together with the Harness; by hand —
-  `asr-server\start-asr.ps1`, one-time setup — `asr-server\setup.ps1`.
+- A recognition server: the bundle copies it out of the package into
+  `%LOCALAPPDATA%\gigaam-voice\asr-server` and builds its environment on demand
+  (one time, ~500 MB). The model is cached in `~/.cache/gigaam`. By hand —
+  `setup.ps1`, then `start-asr.ps1` in the same directory.
 - A microphone allowed for `127.0.0.1:3080` in the browser.
 - CPU speed (i5-12450H, 8 threads): streaming recognition ~0.6x realtime, packet
   latency 190–210 ms against a 320 ms budget. One model instance, ~1.3 GB RSS,

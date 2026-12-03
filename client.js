@@ -17,12 +17,14 @@
  * discards.
  */
 window.__ModuleLoader__.load({
-  id: '@local/gigaam-voice',
+  id: 'dsh-gigaam-voice',
   factory(require) {
     const React = require('react');
 
     const PAGE_CONFIG = (typeof window !== 'undefined' && window.__GIGAAM_VOICE__) || {};
     const SERVER_URL = PAGE_CONFIG.url || 'ws://127.0.0.1:8765/asr';
+    const STATUS_URL = PAGE_CONFIG.status || 'http://127.0.0.1:8765/gigaam-voice/status';
+    const SETUP_URL = PAGE_CONFIG.setup || 'http://127.0.0.1:8765/gigaam-voice/setup';
     const PACKET_SAMPLES = 5120; // 320 ms at 16 kHz
 
     const STRINGS = {
@@ -37,13 +39,17 @@ window.__ModuleLoader__.load({
         connecting: 'Подключаюсь к серверу распознавания…',
         finishing: 'Распознаю…',
         paused: 'пауза',
-        errServer: 'Сервер распознавания не отвечает — запустите asr-server\\setup.ps1, затем start-asr.ps1',
+        errServer: 'Сервер распознавания не подготовлен — нажмите кнопку, чтобы установить его',
         errDenied: 'Браузер запретил доступ к микрофону',
         errMissing: 'Микрофон не найден',
         errBusy: 'Микрофон занят другим приложением',
         errWorklet: 'Браузер не поддерживает AudioWorklet',
         errLost: 'Соединение с сервером распознавания потеряно',
         errTimeout: 'Сервер не вернул результат',
+        setup: 'Подготовить сервер распознавания (≈500 МБ, один раз)',
+        setupRunning: 'Готовлю сервер: прогресс виден в открывшемся окне терминала',
+        setupDone: 'Сервер распознавания готов',
+        setupFail: 'Не удалось запустить подготовку — выполните setup.ps1 из папки сервера вручную',
       },
       en: {
         record: 'Dictate with GigaAM-v4 (local)',
@@ -56,13 +62,17 @@ window.__ModuleLoader__.load({
         connecting: 'Connecting to the recognition server…',
         finishing: 'Transcribing…',
         paused: 'paused',
-        errServer: 'The recognition server is not responding — run asr-server\\setup.ps1, then start-asr.ps1',
+        errServer: 'The recognition server is not prepared — click the button to install it',
         errDenied: 'The browser blocked microphone access',
         errMissing: 'No microphone found',
         errBusy: 'The microphone is busy in another application',
         errWorklet: 'This browser has no AudioWorklet support',
         errLost: 'Lost the connection to the recognition server',
         errTimeout: 'The server returned no result',
+        setup: 'Prepare the recognition server (≈500 MB, one time)',
+        setupRunning: 'Preparing the server: progress is in the console window that just opened',
+        setupDone: 'The recognition server is ready',
+        setupFail: 'Could not start the preparation — run setup.ps1 from the server directory',
       },
     };
 
@@ -298,6 +308,9 @@ registerProcessor('gigaam-pcm-collector', GigaamPcmCollector);
       // Where the last transcript ended: lets the next recording continue there
       // even when the editor's own selection did not follow our insertions.
       const anchorRef = React.useRef(null);
+      // null until the host answers: whether the Python environment exists.
+      const [ready, setReady] = React.useState(null);
+      const [prep, setPrep] = React.useState('idle');
 
       statusRef.current = status;
       draftRef.current = draft;
@@ -317,6 +330,39 @@ registerProcessor('gigaam-pcm-collector', GigaamPcmCollector);
         const anchor = anchorRef.current;
         if (anchorValid(anchor, text) && anchor.cursor > seed) seed = anchor.cursor;
         return seed;
+      };
+
+      /** null when the host has no status endpoint (an older build). */
+      const probeServer = async () => {
+        try {
+          const response = await fetch(STATUS_URL, { cache: 'no-store' });
+          if (!response.ok) return null;
+          const body = await response.json();
+          return body.ready === true;
+        } catch {
+          return null;
+        }
+      };
+
+      /** Ask the host to run setup.ps1; the window it opens carries the progress. */
+      const prepareServer = async () => {
+        if (prep === 'starting' || prep === 'waiting') return;
+        setError(null);
+        setPrep('starting');
+        try {
+          const response = await fetch(SETUP_URL, { method: 'POST' });
+          const body = await response.json().catch(() => ({}));
+          if (!response.ok || body.ok !== true) {
+            setPrep('idle');
+            setError(L.setupFail);
+            return;
+          }
+          setPrep('waiting');
+          setError(L.setupRunning);
+        } catch {
+          setPrep('idle');
+          setError(L.setupFail);
+        }
       };
 
       const stopAudio = async (current) => {
@@ -691,15 +737,46 @@ registerProcessor('gigaam-pcm-collector', GigaamPcmCollector);
         return () => clearTimeout(timer);
       }, [error]);
 
+      React.useEffect(() => {
+        let alive = true;
+        probeServer().then((value) => {
+          if (alive) setReady(value === null ? true : value);
+        });
+        return () => {
+          alive = false;
+        };
+      }, []);
+
+      React.useEffect(() => {
+        if (prep !== 'waiting') return undefined;
+        const timer = setInterval(async () => {
+          const value = await probeServer();
+          if (value !== true) return;
+          setReady(true);
+          setPrep('ready');
+          setError(L.setupDone);
+        }, 4000);
+        return () => clearInterval(timer);
+      }, [prep]);
+
       const recording = status === 'recording';
       const paused = status === 'paused';
       const active = recording || paused;
       const busy = status === 'connecting' || status === 'finishing';
       const blocked = submitPhase !== 'plain' && !active;
+      const preparing = prep === 'starting' || prep === 'waiting';
+      const needsSetup = ready === false && !active;
 
       const stopLabel = paused ? L.stopPaused : L.stop;
-      const micLabel =
-        status === 'connecting' ? L.connecting : status === 'finishing' ? L.finishing : L.record;
+      const micLabel = preparing
+        ? L.setupRunning
+        : needsSetup
+          ? L.setup
+          : status === 'connecting'
+            ? L.connecting
+            : status === 'finishing'
+              ? L.finishing
+              : L.record;
 
       const pauseButton = active
         ? React.createElement(
@@ -724,9 +801,10 @@ registerProcessor('gigaam-pcm-collector', GigaamPcmCollector);
           'data-state': error ? 'error' : status,
           title: active ? stopLabel : error || micLabel,
           'aria-label': active ? stopLabel : micLabel,
-          disabled: busy || blocked,
+          disabled: busy || blocked || preparing,
           onClick: () => {
             if (active) stop();
+            else if (needsSetup) prepareServer();
             else if (status === 'idle' || status === 'error') start();
           },
         },

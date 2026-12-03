@@ -1,4 +1,4 @@
-<img src="gigaam-voice/icon.svg" width="72" height="72" align="right" alt="">
+<img src="icon.svg" width="72" height="72" align="right" alt="">
 
 # GigaAM voice input for DeepSeek Harness
 
@@ -24,50 +24,61 @@ RNN-T model. Audio never leaves the machine, and no cloud API key is involved.
 ## Requirements
 
 - DeepSeek Harness `>= 0.2.0`.
-- Python 3.10+ with the environment prepared by
-  [`asr-server/setup.ps1`](asr-server/setup.ps1) (CPU wheels of torch, ~464 MB
-  of GigaAM-v4 weights cached in `~/.cache/gigaam`).
+- Windows with Python 3.10+ on `PATH`. The first run prepares a virtual
+  environment with the CPU wheels of torch and downloads about 464 MB of
+  GigaAM-v4 weights into `~/.cache/gigaam`.
 - CPU only is fine: streaming runs at roughly 0.6x realtime on a 12th-gen i5
   with 8 threads, using about 1.6 GB of RAM.
 
 ## Install
 
 ```text
-Plugins -> Add plugin -> path to the gigaam-voice directory
+dsh plugin add github:vizer0n/gigaam-dsh-voice
 ```
 
+or, in the app, **Plugins → Add plugin** with the repository URL.
+
 The bundle starts the recognition server together with the Harness and stops it
-on exit. If a server already listens on the configured port, it is left alone.
+on exit; if something already listens on the configured port, it is left alone.
+
+On the first start it copies the server out of the package into
+`%LOCALAPPDATA%\gigaam-voice\asr-server` — a package directory is replaced on
+every update, so the environment does not live there. Click the microphone once
+and it offers to prepare that environment: `setup.ps1` runs in its own console
+window, so the ~500 MB download is visible, and the server starts as soon as the
+interpreter appears. Nothing else has to be configured.
 
 ## Project layout
 
 | Path | What it is |
 |---|---|
-| [`gigaam-voice/`](gigaam-voice/README.md) | The DeepSeek Harness bundle: host half, browser half, locales, icon, docs. |
+| [`index.js`](index.js), [`client.js`](client.js) | The two halves of the bundle: host (server lifecycle, page config, status and setup endpoints) and browser (button, capture, insertion). |
 | [`asr-server/`](asr-server/README.md) | The Python WebSocket server with GigaAM-v4, its setup script and tests. |
-
-The bundle finds the server next to itself (`../asr-server`), so cloning the
-repository and installing `gigaam-voice/` is enough.
+| `locale/`, `docs/` | UI strings and the plugin detail page. |
 
 ## Configuration
 
-`~/.dsh/gigaam-voice.json` is written on first start:
+`~/.dsh/gigaam-voice.json` is written on first start. Every field is optional:
+the file holds overrides, not state.
 
 | Field | Meaning |
 |---|---|
 | `port` | Port of the recognition server; the browser half learns it from the page. |
 | `threads` | Torch threads for the server. |
 | `contextMs` | Streaming right context: 160, 320 or 640 ms. |
-| `serverDir` | Directory holding `server.py` and `.venv`. |
+| `serverDir` | Directory holding `server.py` and `.venv`; empty means the provisioned copy under `%LOCALAPPDATA%\gigaam-voice\asr-server`. |
 | `pythonPath` | Explicit interpreter; empty means `<serverDir>/.venv/Scripts/python.exe`. |
 | `autostart` | Start the server with the Harness. |
 
 ## Development
 
+A checkout uses `asr-server/` in place, so its `.venv` stays where the sources
+are:
+
 ```powershell
 cd asr-server
-python -m unittest -v test_session.py          # protocol and transcript assembly
-python test_client.py ..\asr-bench\example.wav  # live round trip, needs the server
+python -m unittest -v test_session.py       # protocol and transcript assembly
+python test_client.py path\to\16khz.wav     # live round trip, needs the server
 ```
 
 The server's diagnostic trail is written to `%TEMP%\gigaam-voice-apply.log`.
