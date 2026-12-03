@@ -338,7 +338,10 @@ registerProcessor('gigaam-pcm-collector', GigaamPcmCollector);
           const response = await fetch(STATUS_URL, { cache: 'no-store' });
           if (!response.ok) return null;
           const body = await response.json();
-          return body.ready === true;
+          return {
+            ready: body.ready === true,
+            log: typeof body.setup?.log === 'string' ? body.setup.log : '',
+          };
         } catch {
           return null;
         }
@@ -739,8 +742,8 @@ registerProcessor('gigaam-pcm-collector', GigaamPcmCollector);
 
       React.useEffect(() => {
         let alive = true;
-        probeServer().then((value) => {
-          if (alive) setReady(value === null ? true : value);
+        probeServer().then((info) => {
+          if (alive) setReady(info === null ? true : info.ready);
         });
         return () => {
           alive = false;
@@ -750,11 +753,17 @@ registerProcessor('gigaam-pcm-collector', GigaamPcmCollector);
       React.useEffect(() => {
         if (prep !== 'waiting') return undefined;
         const timer = setInterval(async () => {
-          const value = await probeServer();
-          if (value !== true) return;
-          setReady(true);
-          setPrep('ready');
-          setError(L.setupDone);
+          const info = await probeServer();
+          if (!info) return;
+          if (info.ready) {
+            setReady(true);
+            setPrep('ready');
+            setError(L.setupDone);
+            return;
+          }
+          // The host tails setup.ps1's log, so the hint follows the download
+          // instead of sitting on one sentence for ten minutes.
+          if (info.log) setError(info.log);
         }, 4000);
         return () => clearInterval(timer);
       }, [prep]);

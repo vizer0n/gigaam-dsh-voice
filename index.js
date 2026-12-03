@@ -14,15 +14,18 @@
  * 2. Start that server with the Harness and stop it on exit.
  *
  * 3. Answer the browser half: `GET /gigaam-voice/status` says whether the
- *    environment exists, and `POST /gigaam-voice/setup` runs `setup.ps1` in a
- *    console window so the first-run download is visible rather than silent.
+ *    environment exists and what the preparation is doing, and
+ *    `POST /gigaam-voice/setup` runs `setup.ps1` in the background, appending
+ *    its output to a log the status route reports back.
  */
 import { spawn } from 'node:child_process';
 import {
   appendFileSync,
+  closeSync,
   copyFileSync,
   existsSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
   writeFileSync,
@@ -39,6 +42,7 @@ const LEGACY_SERVER_DIR = path.resolve(HERE, '..', 'asr-server');
 const SERVER_EXTENSIONS = ['.py', '.ps1', '.txt', '.md'];
 const STATUS_PATH = '/gigaam-voice/status';
 const SETUP_PATH = '/gigaam-voice/setup';
+const SETUP_LOG = path.join(os.tmpdir(), 'gigaam-voice-setup.log');
 
 const DEFAULTS = {
   port: 8765,
@@ -172,6 +176,19 @@ function ready(settings) {
   );
 }
 
+/** The last few lines `setup.ps1` printed, for the button's hint. */
+function setupTail() {
+  try {
+    const lines = readFileSync(SETUP_LOG, 'utf8')
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line !== '' && !line.startsWith('---'));
+    return lines.slice(-2).join(' · ').slice(0, 300);
+  } catch {
+    return '';
+  }
+}
+
 function injectConfig(html, settings) {
   const payload = JSON.stringify({
     url: `ws://127.0.0.1:${settings.port}/asr`,
@@ -207,7 +224,8 @@ export function apply(ctx) {
 
   let handle;
   let disposed = false;
-  let watching;
+  let setupChild;
+  const setupState = { running: false, startedAt: 0, exitCode: null };
 
   const startServer = async () => {
     if (!ready(settings)) {
@@ -255,24 +273,6 @@ export function apply(ctx) {
     }
   };
 
-  /** Wait for `setup.ps1` to produce an interpreter, then start the server. */
-  const watchSetup = () => {
-    if (watching) return;
-    const deadline = Date.now() + 45 * 60 * 1000;
-    watching = setInterval(() => {
-      if (disposed || Date.now() > deadline) {
-        clearInterval(watching);
-        watching = undefined;
-        return;
-      }
-      if (!ready(settings)) return;
-      clearInterval(watching);
-      watching = undefined;
-      trace('setup finished, starting the server');
-      void startServer();
-    }, 5000);
-  };
-
   const runSetup = (req, res) => {
     if (req.method !== 'POST') {
       sendJson(res, 405, { ok: false, reason: 'POST only' });
@@ -290,23 +290,58 @@ export function apply(ctx) {
       });
       return;
     }
+    if (setupState.running) {
+      sendJson(res, 200, { ok: true, running: true, log: setupTail() });
+      return;
+    }
     try {
-      // Detached with its own console: a first run downloads ~500 MB and the
-      // person needs to see that something is happening.
+      // A managed child rather than a detached one: the console a detached
+      // process would own is not something the page can show, and the status
+      // route reports the log tail instead. The trade-off is that closing the
+      // Harness mid-download ends it; the download is resumable from pip's cache.
+      writeFileSync(SETUP_LOG, `--- ${new Date().toISOString()} setup start ---\n`);
+      const fd = openSync(SETUP_LOG, 'a');
       const child = spawn(
         'powershell.exe',
-        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-File', setupScript],
-        { cwd: settings.serverDir, detached: true, stdio: 'ignore', windowsHide: false },
+        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', setupScript],
+        { cwd: settings.serverDir, stdio: ['ignore', fd, fd], windowsHide: true },
       );
-      child.unref();
+      closeSync(fd);
+      setupChild = child;
+      setupState.running = true;
+      setupState.startedAt = Date.now();
+      setupState.exitCode = null;
       trace(`setup spawned pid=${child.pid}`);
-      watchSetup();
+      child.on('error', (error) => {
+        setupState.running = false;
+        trace(`setup error ${error}`);
+      });
+      child.on('exit', (code) => {
+        setupState.running = false;
+        setupState.exitCode = code;
+        setupChild = undefined;
+        trace(`setup exited ${code}`);
+        if (ready(settings)) void startServer();
+      });
       sendJson(res, 202, { ok: true, started: true, serverDir: settings.serverDir });
     } catch (error) {
       trace(`setup spawn failed: ${error}`);
       sendJson(res, 500, { ok: false, reason: String(error) });
     }
   };
+
+  const status = () => ({
+    ready: ready(settings),
+    serverDir: settings.serverDir,
+    setupScript,
+    port: settings.port,
+    autostart: settings.autostart,
+    setup: {
+      running: setupState.running,
+      exitCode: setupState.exitCode,
+      log: setupTail(),
+    },
+  });
 
   const webServer = ctx.get('webServer');
   trace(`webServer=${webServer ? 'present' : 'missing'}`);
@@ -321,13 +356,7 @@ export function apply(ctx) {
             sendJson(res, 405, { ok: false, reason: 'GET only' });
             return;
           }
-          sendJson(res, 200, {
-            ready: ready(settings),
-            serverDir: settings.serverDir,
-            setupScript,
-            port: settings.port,
-            autostart: settings.autostart,
-          });
+          sendJson(res, 200, status());
         },
       }),
     );
@@ -338,8 +367,11 @@ export function apply(ctx) {
     if (settings.autostart) void startServer();
     return () => {
       disposed = true;
-      if (watching) clearInterval(watching);
-      watching = undefined;
+      try {
+        setupChild?.kill();
+      } catch {
+        /* already gone */
+      }
       try {
         handle?.terminate();
       } catch {

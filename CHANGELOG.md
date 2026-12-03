@@ -9,9 +9,9 @@
   package directory is replaced on every update. A checkout keeps using
   `asr-server/` in place, with its `.venv` beside the sources.
 - The microphone button offers to prepare the environment when it is missing:
-  `POST /gigaam-voice/setup` runs `setup.ps1` in its own console window, and the
-  server starts by itself once the interpreter appears. `GET
-  /gigaam-voice/status` reports readiness to the browser half.
+  `POST /gigaam-voice/setup` runs `setup.ps1` in the background and
+  `GET /gigaam-voice/status` reports its progress, which the button shows as a
+  hint. The server starts by itself once the interpreter appears.
 - The settings file now holds overrides only; `serverDir` is no longer baked
   into it, so a machine path cannot leak into a copy of the file.
 - Package renamed from `@local/gigaam-voice` to `dsh-gigaam-voice`, with
