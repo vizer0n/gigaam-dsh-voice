@@ -8,7 +8,7 @@ WebSocket-сервер с моделью **GigaAM-v4 RNN-T** (Sber, MIT). Его
 - `server.py` — сервер `ws://127.0.0.1:8765/asr` с одним экземпляром модели
   в потоковом режиме (контекст 320 мс).
 - `test_client.py` — проверка без браузера:
-  `.\.venv\Scripts\python.exe test_client.py ..\asr-bench\example.wav`
+  `.\.venv\Scripts\python.exe test_client.py путь\к\16khz.wav`
 - `.venv` — окружение: torch 2.15+cpu, torchaudio, gigaam, numpy, websockets,
   psutil.
 
