@@ -11,7 +11,7 @@
  * defaults on first start and can be edited while the Harness is running (a
  * restart applies the change).
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import net from 'node:net';
 import os from 'node:os';
@@ -32,6 +32,18 @@ const DEFAULTS = {
 
 function settingsFile() {
   return path.join(os.homedir(), '.dsh', 'gigaam-voice.json');
+}
+
+/** Diagnostic trail for the host half: the Harness console is not always at hand. */
+function trace(message) {
+  try {
+    appendFileSync(
+      path.join(os.tmpdir(), 'gigaam-voice-apply.log'),
+      `${new Date().toISOString()} ${message}\n`,
+    );
+  } catch {
+    /* tracing must never break the plugin */
+  }
 }
 
 function defaultServerDir() {
@@ -96,8 +108,10 @@ export function apply(ctx) {
   const settings = loadSettings();
   const python = pythonFor(settings);
   const script = path.join(settings.serverDir, 'server.py');
+  trace(`apply: python=${python} script=${script} port=${settings.port} autostart=${settings.autostart}`);
 
   const webServer = ctx.get('webServer');
+  trace(`webServer=${webServer ? 'present' : 'missing'}`);
   if (webServer) {
     ctx.effect(() => webServer.tapIndex((html) => injectConfig(html, settings)));
   }
@@ -105,6 +119,7 @@ export function apply(ctx) {
   if (!settings.autostart) return;
 
   if (!existsSync(python) || !existsSync(script)) {
+    trace('server files missing, giving up');
     console.warn(
       `[gigaam-voice] recognition server not found: ${script}. ` +
         'Run asr-server/setup.ps1 or point serverDir at it in ~/.dsh/gigaam-voice.json',
@@ -117,9 +132,13 @@ export function apply(ctx) {
 
   ctx.effect(() => {
     (async () => {
-      if (await isListening(settings.port, '127.0.0.1')) return;
+      if (await isListening(settings.port, '127.0.0.1')) {
+        trace('port already busy, not starting');
+        return;
+      }
       if (disposed) return;
       try {
+        trace('spawning');
         handle = ctx.subprocess.spawn({
           argv: [python, script],
           cwd: settings.serverDir,
@@ -137,11 +156,19 @@ export function apply(ctx) {
             ASR_CONTEXT_MS: String(settings.contextMs),
           },
         });
+        trace('spawned');
         handle.done.then(
-          (outcome) => console.warn('[gigaam-voice] recognition server exited', outcome),
-          (error) => console.warn('[gigaam-voice] recognition server failed', error),
+          (outcome) => {
+            trace(`exited ${JSON.stringify(outcome)}`);
+            console.warn('[gigaam-voice] recognition server exited', outcome);
+          },
+          (error) => {
+            trace(`failed ${error}`);
+            console.warn('[gigaam-voice] recognition server failed', error);
+          },
         );
       } catch (error) {
+        trace(`spawn error ${error}`);
         console.warn('[gigaam-voice] could not start the recognition server', error);
       }
     })();
