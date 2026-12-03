@@ -21,7 +21,7 @@ audio leaves the machine and no cloud API key is involved.
 ## Requirements
 
 - DeepSeek Harness `>= 0.2.0`.
-- A local recognition server: the Python package in [`asr-server`](asr-server/README.md)
+- A local recognition server: the Python package in [`asr-server`](../asr-server/README.md)
   with its `.venv` and the GigaAM-v4 weights (~464 MB, cached in `~/.cache/gigaam`).
   `asr-server/setup.ps1` creates the environment and downloads the model once.
 - CPU-only works: streaming runs at roughly 0.6x realtime on a 12th-gen i5 with
