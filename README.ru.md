@@ -4,8 +4,8 @@
 
 [English](README.md) | Русский
 
-Кнопка микрофона в композере DeepSeek Harness: речь превращается в текст
-локальной моделью [GigaAM-v4](https://github.com/salute-developers/GigaAM)
+Кнопка микрофона в композере DeepSeek Harness: **русская речь** превращается в
+текст локальной моделью [GigaAM-v4](https://github.com/salute-developers/GigaAM)
 (RNN-T, 238M параметров, MIT). Звук не покидает компьютер, ключи API не нужны.
 
 ## Возможности
@@ -24,6 +24,8 @@
 ## Требования
 
 - DeepSeek Harness `>= 0.2.0`.
+- Русская речь: GigaAM-v4 обучена на русском, диктовка на других языках не
+  поддерживается.
 - Windows и Python 3.10+ в `PATH`. При первом запуске создаётся виртуальное
   окружение с CPU-колёсами torch и скачиваются веса GigaAM-v4 (~464 МБ
   в `~/.cache/gigaam`).

@@ -4,8 +4,8 @@
 
 English | [Русский](README.ru.md)
 
-A microphone button for the DeepSeek Harness composer that turns speech into
-text with a local [GigaAM-v4](https://github.com/salute-developers/GigaAM)
+A microphone button for the DeepSeek Harness composer that turns **Russian
+speech** into text with a local [GigaAM-v4](https://github.com/salute-developers/GigaAM)
 RNN-T model. Audio never leaves the machine, and no cloud API key is involved.
 
 ## Features
@@ -24,6 +24,8 @@ RNN-T model. Audio never leaves the machine, and no cloud API key is involved.
 ## Requirements
 
 - DeepSeek Harness `>= 0.2.0`.
+- Russian speech: GigaAM-v4 is trained on Russian, so dictation in other
+  languages is out of scope.
 - Windows with Python 3.10+ on `PATH`. The first run prepares a virtual
   environment with the CPU wheels of torch and downloads about 464 MB of
   GigaAM-v4 weights into `~/.cache/gigaam`.

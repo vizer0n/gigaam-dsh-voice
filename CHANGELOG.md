@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.1
+
+- The descriptions say what the plugin is for: Russian speech. GigaAM-v4 is a
+  Russian model, and a listing that only says "voice input" makes people try it
+  on the wrong language.
+
 ## 1.2.0
 
 - The bundle lives at the repository root, so it installs straight from the

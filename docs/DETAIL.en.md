@@ -1,6 +1,7 @@
 # GigaAM voice input
 
-A microphone button in the composer toolbar, right before Send.
+A microphone button in the composer toolbar, right before Send. It dictates
+Russian speech.
 
 ## How it works
 

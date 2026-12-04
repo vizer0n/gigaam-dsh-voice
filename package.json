@@ -1,7 +1,7 @@
 {
   "name": "dsh-gigaam-voice",
-  "version": "1.2.0",
-  "description": "Local voice dictation for the DeepSeek Harness composer with a GigaAM-v4 streaming model",
+  "version": "1.2.1",
+  "description": "Local Russian speech dictation for the DeepSeek Harness composer with a GigaAM-v4 streaming model",
   "license": "MIT",
   "icon": "./icon.svg",
   "type": "module",
@@ -23,6 +23,7 @@
     "voice",
     "dictation",
     "speech-to-text",
+    "russian",
     "gigaam"
   ],
   "exports": {

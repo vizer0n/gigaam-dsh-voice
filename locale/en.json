@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "GigaAM voice input",
-    "description": "Dictate into the composer with a local GigaAM-v4 model: the text appears while you speak, Space pauses, Enter stops.",
+    "description": "Dictate Russian speech into the composer with a local GigaAM-v4 model: the text appears while you speak, Space pauses, Enter stops.",
     "detail": "docs/DETAIL.en.md"
   }
 }
